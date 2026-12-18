@@ -1,6 +1,37 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 
+// Voz de Jarvis: "browser" (voz integrada del dispositivo, instantánea y gratuita, por defecto)
+// o "server" (VoiceStudio/ElevenLabs vía /api/speak).
+const VOICE_MODE = process.env.NEXT_PUBLIC_VOICE_MODE || "browser";
+
+// Idioma aproximado de la respuesta, para elegir la voz correcta.
+function guessLang(text, fallback) {
+  const t = " " + text.toLowerCase() + " ";
+  const score = (words) => words.reduce((n, w) => n + (t.split(w).length - 1), 0);
+  const scores = {
+    "es-ES": score([" el ", " la ", " que ", " de ", " y ", " es ", " en ", " por ", " para ", "ñ", "¿", "¡", " está "]),
+    "fr-FR": score([" le ", " la ", " les ", " des ", " est ", " et ", " je ", " vous ", " pour ", " une ", " c'est ", "ç", "è"]),
+    "en-US": score([" the ", " and ", " is ", " you ", " to ", " of ", " it ", " for ", " are ", " with "]),
+  };
+  const best = Object.entries(scores).sort((a, b) => b[1] - a[1])[0];
+  return best[1] > 0 ? best[0] : fallback;
+}
+
+function pickVoice(lang) {
+  const voices = window.speechSynthesis?.getVoices?.() || [];
+  const prefix = lang.slice(0, 2);
+  const matching = voices.filter((v) => v.lang?.toLowerCase().startsWith(prefix));
+  const exact = matching.filter((v) => v.lang?.toLowerCase().replace("_", "-") === lang.toLowerCase());
+  const pool = exact.length ? exact : matching;
+  return (
+    pool.find((v) => /premium|enhanced|mejorad|améliorée|siri/i.test(v.name)) ||
+    pool.find((v) => v.localService) ||
+    pool[0] ||
+    null
+  );
+}
+
 export default function Home() {
   const GREETING = { role: "assistant", content: "Hola, soy Jarvis. ¿En qué puedo ayudarte?" };
   const [messages, setMessages] = useState([GREETING]);
@@ -97,6 +128,7 @@ export default function Home() {
 
   function stopSpeaking() {
     speakRunRef.current++;
+    if (typeof window !== "undefined") window.speechSynthesis?.cancel();
     const audio = audioRef.current;
     if (audio) {
       audio.pause();
@@ -105,9 +137,41 @@ export default function Home() {
     setSpeaking(false);
   }
 
+  // Desbloquea la voz del navegador (iOS exige un gesto del usuario antes de hablar).
+  function unlockBrowserVoice() {
+    if (VOICE_MODE !== "browser" || !window.speechSynthesis) return;
+    const u = new SpeechSynthesisUtterance(" ");
+    u.volume = 0;
+    window.speechSynthesis.speak(u);
+  }
+
+  function speakBrowser(text, runId) {
+    const synth = window.speechSynthesis;
+    if (!synth) return;
+    synth.cancel();
+    const parts = splitSentences(text);
+    if (!parts.length) return;
+    const replyLang = guessLang(text, lang);
+    const voice = pickVoice(replyLang);
+    setSpeaking(true);
+    parts.forEach((part, i) => {
+      const u = new SpeechSynthesisUtterance(part);
+      u.lang = voice?.lang || replyLang;
+      if (voice) u.voice = voice;
+      u.rate = 1.05;
+      if (i === parts.length - 1) {
+        u.onend = u.onerror = () => {
+          if (speakRunRef.current === runId) setSpeaking(false);
+        };
+      }
+      synth.speak(u);
+    });
+  }
+
   async function speak(text) {
     if (!voiceOn || !text) return;
     const runId = ++speakRunRef.current;
+    if (VOICE_MODE === "browser") return speakBrowser(text, runId);
     const parts = splitSentences(text);
     if (!parts.length) return;
     setSpeaking(true);
@@ -148,6 +212,12 @@ export default function Home() {
     setMessages([GREETING]);
   }
 
+  // Las voces del navegador se cargan de forma asíncrona.
+  useEffect(() => {
+    window.speechSynthesis?.getVoices();
+    if (window.speechSynthesis) window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+  }, []);
+
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
@@ -161,6 +231,7 @@ export default function Home() {
     const text = input.trim();
     if (!text || loading) return;
     stopSpeaking();
+    if (voiceOn) unlockBrowserVoice();
     const newMessages = [...messages, { role: "user", content: text }];
     setMessages(newMessages);
     setInput("");
