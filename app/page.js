@@ -103,7 +103,11 @@ export default function Home() {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: newMessages, conversationId }),
+        body: JSON.stringify({
+          messages: newMessages,
+          conversationId,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        }),
       });
       const data = await res.json();
       const reply = data.reply || "(sin respuesta)";
