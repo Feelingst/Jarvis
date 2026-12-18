@@ -11,3 +11,16 @@ App base de chat con Claude, lista para desplegar en Vercel.
 4. Despliega. Vercel te dará una URL como `https://jarvis-tuusuario.vercel.app`.
 5. Abre esa URL en Safari (iPhone) → botón compartir → "Añadir a pantalla de inicio".
 6. En PC, abre la misma URL en cualquier navegador.
+
+## Memoria (Supabase, opcional)
+
+Jarvis puede recordar el historial de conversaciones y un perfil de preferencias que se inyecta en el prompt del sistema.
+
+1. Crea un proyecto en https://supabase.com.
+2. En "SQL Editor", ejecuta `supabase/migrations/20261218000000_memoria_jarvis.sql`.
+3. En Vercel añade `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` (Project Settings → API). Esta clave solo se usa en el servidor, nunca en el navegador.
+4. Jarvis guarda solo las preferencias duraderas que le cuentes (herramienta `remember_preference`). Puedes verlas en `/api/preferences`.
+
+Sin estas variables, Jarvis funciona como antes, sin memoria.
+
+⚠️ La app aún no tiene autenticación: cualquiera con la URL puede leer el historial vía `/api/history`. Añadir un login antes de guardar datos personales.
