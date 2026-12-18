@@ -41,6 +41,7 @@ export default function Home() {
   const [voiceOn, setVoiceOn] = useState(true);
   const [speaking, setSpeaking] = useState(false);
   const [listening, setListening] = useState(false);
+  const [micError, setMicError] = useState("");
   const [lang, setLang] = useState("es-ES");
   const bottomRef = useRef(null);
   const audioRef = useRef(null);
@@ -53,25 +54,64 @@ export default function Home() {
       alert("Tu navegador no soporta dictado por voz. Prueba con Chrome o Safari actualizado.");
       return;
     }
-    const recognition = new SpeechRecognition();
-    recognition.lang = lang;
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
+    // En iPhone, el micro no arranca mientras la voz de Jarvis ocupa el audio
+    // o si queda un dictado anterior abierto: se corta todo y se espera un momento.
+    stopSpeaking();
+    try {
+      recognitionRef.current?.abort();
+    } catch {}
+    recognitionRef.current = null;
+    setMicError("");
+    setListening(true);
 
-    recognition.onstart = () => setListening(true);
-    recognition.onend = () => setListening(false);
-    recognition.onerror = () => setListening(false);
-    recognition.onresult = (event) => {
-      const transcript = event.results[0][0].transcript;
-      setInput((prev) => (prev ? prev + " " + transcript : transcript));
-    };
+    setTimeout(() => {
+      const recognition = new SpeechRecognition();
+      recognition.lang = lang;
+      recognition.interimResults = false;
+      recognition.continuous = false;
+      recognition.maxAlternatives = 1;
 
-    recognitionRef.current = recognition;
-    recognition.start();
+      let gotResult = false;
+      // Garde-fou : si Safari ne signale jamais la fin, on libère le micro.
+      const guard = setTimeout(() => {
+        try {
+          recognition.abort();
+        } catch {}
+        setListening(false);
+      }, 20000);
+
+      recognition.onend = () => {
+        clearTimeout(guard);
+        if (recognitionRef.current === recognition) recognitionRef.current = null;
+        setListening(false);
+      };
+      recognition.onerror = (e) => {
+        clearTimeout(guard);
+        setListening(false);
+        if (e.error && e.error !== "aborted" && e.error !== "no-speech") setMicError(e.error);
+      };
+      recognition.onresult = (event) => {
+        gotResult = true;
+        const transcript = event.results[0][0].transcript;
+        setInput((prev) => (prev ? prev + " " + transcript : transcript));
+      };
+
+      recognitionRef.current = recognition;
+      try {
+        recognition.start();
+      } catch (e) {
+        clearTimeout(guard);
+        setListening(false);
+        setMicError(String(e?.message || e));
+      }
+    }, 300);
   }
 
   function stopListening() {
-    recognitionRef.current?.stop();
+    try {
+      recognitionRef.current?.stop();
+    } catch {}
+    setListening(false);
   }
 
   // Trocea la respuesta en frases para empezar a hablar antes
@@ -279,7 +319,7 @@ export default function Home() {
         <div style={{ flex: 1 }}>
           <p style={{ margin: 0, fontWeight: 500 }}>Jarvis</p>
           <p style={{ margin: 0, fontSize: 12, color: "#8a8a8a" }}>
-            {loading ? "Pensando..." : speaking ? "Hablando..." : "Listo"}
+            {loading ? "Pensando..." : listening ? "Escuchando..." : speaking ? "Hablando..." : micError ? `Micro: ${micError}` : "Listo"}
           </p>
         </div>
         <div style={{ display: "flex", gap: 4, marginRight: 4 }}>
