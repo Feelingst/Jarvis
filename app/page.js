@@ -91,6 +91,11 @@ export default function Home() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
+  async function logout() {
+    await fetch("/api/logout", { method: "POST" }).catch(() => {});
+    window.location.replace("/login");
+  }
+
   async function sendMessage() {
     const text = input.trim();
     if (!text || loading) return;
@@ -109,6 +114,10 @@ export default function Home() {
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }),
       });
+      if (res.status === 401) {
+        window.location.replace("/login");
+        return;
+      }
       const data = await res.json();
       const reply = data.reply || "(sin respuesta)";
       if (data.conversationId) {
@@ -116,7 +125,7 @@ export default function Home() {
         localStorage.setItem("jarvis_conversation_id", data.conversationId);
       }
       setMessages([...newMessages, { role: "assistant", content: reply }]);
-      speak(reply);
+      if (res.ok) speak(reply);
     } catch (e) {
       setMessages([...newMessages, { role: "assistant", content: "Error al conectar con Jarvis." }]);
     } finally {
@@ -180,6 +189,17 @@ export default function Home() {
           aria-label={voiceOn ? "Desactivar voz" : "Activar voz"}
         >
           {voiceOn ? "🔊" : "🔇"}
+        </button>
+        <button
+          onClick={logout}
+          style={{
+            width: 36, height: 36, borderRadius: "50%", border: "1px solid #333",
+            background: "#1c1c1e", color: "#fff", fontSize: 16,
+          }}
+          aria-label="Cerrar sesión"
+          title="Cerrar sesión"
+        >
+          🔒
         </button>
       </div>
       <audio
