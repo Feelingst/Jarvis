@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import {
-  getSupabase,
+  getMemory,
   ensureConversation,
   loadHistory,
   saveMessages,
@@ -229,7 +229,7 @@ export async function POST(req) {
     return Response.json({ reply: "Petición no válida." }, { status: 400 });
   }
 
-  const db = getSupabase();
+  const db = getMemory();
   const ctx = { db, timezone };
 
   let apiMessages;
@@ -240,7 +240,7 @@ export async function POST(req) {
 
   try {
     if (db) {
-      // Avec Supabase : l'historique fait foi côté serveur, plus le profil de préférences.
+      // Avec mémoire (locale ou Supabase) : l'historique fait foi côté serveur, plus le profil de préférences.
       userText = messages.filter((m) => m?.role === "user").at(-1)?.content?.trim()?.slice(0, MAX_CHARS_PER_MESSAGE);
       if (!userText) return Response.json({ reply: "Mensaje vacío." }, { status: 400 });
 
