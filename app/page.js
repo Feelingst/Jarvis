@@ -2,9 +2,9 @@
 import { useState, useRef, useEffect } from "react";
 
 export default function Home() {
-  const [messages, setMessages] = useState([
-    { role: "assistant", content: "Hola, soy Jarvis. ¿En qué puedo ayudarte?" },
-  ]);
+  const GREETING = { role: "assistant", content: "Hola, soy Jarvis. ¿En qué puedo ayudarte?" };
+  const [messages, setMessages] = useState([GREETING]);
+  const [conversationId, setConversationId] = useState(null);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [voiceOn, setVoiceOn] = useState(true);
@@ -66,6 +66,27 @@ export default function Home() {
     }
   }
 
+  // Recharge la dernière conversation mémorisée (si Supabase est configuré).
+  useEffect(() => {
+    const saved = localStorage.getItem("jarvis_conversation_id");
+    if (!saved) return;
+    setConversationId(saved);
+    fetch(`/api/history?conversationId=${encodeURIComponent(saved)}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.enabled && data.messages?.length) {
+          setMessages([GREETING, ...data.messages.map((m) => ({ role: m.role, content: m.content }))]);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  function newConversation() {
+    localStorage.removeItem("jarvis_conversation_id");
+    setConversationId(null);
+    setMessages([GREETING]);
+  }
+
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
@@ -82,10 +103,14 @@ export default function Home() {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: newMessages }),
+        body: JSON.stringify({ messages: newMessages, conversationId }),
       });
       const data = await res.json();
       const reply = data.reply || "(sin respuesta)";
+      if (data.conversationId) {
+        setConversationId(data.conversationId);
+        localStorage.setItem("jarvis_conversation_id", data.conversationId);
+      }
       setMessages([...newMessages, { role: "assistant", content: reply }]);
       speak(reply);
     } catch (e) {
@@ -131,6 +156,17 @@ export default function Home() {
             </button>
           ))}
         </div>
+        <button
+          onClick={newConversation}
+          style={{
+            width: 36, height: 36, borderRadius: "50%", border: "1px solid #333",
+            background: "#1c1c1e", color: "#fff", fontSize: 16, marginRight: 4,
+          }}
+          aria-label="Nueva conversación"
+          title="Nueva conversación"
+        >
+          ＋
+        </button>
         <button
           onClick={() => setVoiceOn(!voiceOn)}
           style={{
