@@ -47,6 +47,7 @@ export default function Home() {
   const audioRef = useRef(null);
   const speakRunRef = useRef(0);
   const recognitionRef = useRef(null);
+  const sendRef = useRef(null);
 
   function startListening() {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -56,6 +57,7 @@ export default function Home() {
     }
     // En iPhone, el micro no arranca mientras la voz de Jarvis ocupa el audio
     // o si queda un dictado anterior abierto: se corta todo y se espera un momento.
+    if (voiceOn) unlockBrowserVoice(); // el toque en 🎤 sirve de gesto para la voz de la respuesta
     stopSpeaking();
     try {
       recognitionRef.current?.abort();
@@ -71,7 +73,6 @@ export default function Home() {
       recognition.continuous = false;
       recognition.maxAlternatives = 1;
 
-      let gotResult = false;
       // Garde-fou : si Safari ne signale jamais la fin, on libère le micro.
       const guard = setTimeout(() => {
         try {
@@ -91,9 +92,14 @@ export default function Home() {
         if (e.error && e.error !== "aborted" && e.error !== "no-speech") setMicError(e.error);
       };
       recognition.onresult = (event) => {
-        gotResult = true;
-        const transcript = event.results[0][0].transcript;
-        setInput((prev) => (prev ? prev + " " + transcript : transcript));
+        const transcript = event.results[0][0].transcript.trim();
+        if (!transcript) return;
+        // Se muestra el texto dictado y se envía solo un instante después.
+        setInput((prev) => {
+          const full = prev.trim() ? prev.trim() + " " + transcript : transcript;
+          setTimeout(() => sendRef.current?.(full), 600);
+          return full;
+        });
       };
 
       recognitionRef.current = recognition;
@@ -267,8 +273,8 @@ export default function Home() {
     window.location.replace("/login");
   }
 
-  async function sendMessage() {
-    const text = input.trim();
+  async function sendMessage(override) {
+    const text = (typeof override === "string" ? override : input).trim();
     if (!text || loading) return;
     stopSpeaking();
     if (voiceOn) unlockBrowserVoice();
@@ -305,6 +311,8 @@ export default function Home() {
       setLoading(false);
     }
   }
+
+  sendRef.current = sendMessage;
 
   return (
     <div style={{ maxWidth: 480, margin: "0 auto", padding: "1.5rem 1rem", minHeight: "100vh", display: "flex", flexDirection: "column" }}>
@@ -422,7 +430,7 @@ export default function Home() {
           }}
         />
         <button
-          onClick={sendMessage}
+          onClick={() => sendMessage()}
           disabled={loading}
           style={{
             padding: "0 18px", borderRadius: 10, border: "none",
